@@ -1,0 +1,7 @@
+node_modules/
+scripts/.out/
+examples/chrome-extension/lib/
+__pycache__/
+*.pyc
+.env
+*.log

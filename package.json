@@ -1,0 +1,25 @@
+{
+  "name": "worklet-denoise",
+  "version": "0.1.0",
+  "description": "Dependency-free AudioWorklet noise reduction: STFT, minimum-statistics floor, Wiener gain, with hum and rumble filters.",
+  "type": "module",
+  "license": "MIT",
+  "author": "khrtz",
+  "repository": { "type": "git", "url": "git+https://github.com/khrtz/worklet-denoise.git" },
+  "keywords": ["audio", "audioworklet", "denoise", "noise-reduction", "web-audio", "dsp"],
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": { "types": "./src/index.d.ts", "default": "./src/index.js" },
+    "./core": { "types": "./src/core.d.ts", "default": "./src/core.js" },
+    "./worklet": "./src/worklet.js"
+  },
+  "files": ["src", "README.md", "README.en.md", "LICENSE"],
+  "sideEffects": false,
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "build:example": "node scripts/sync-extension.mjs",
+    "figures": "node scripts/render_demo.mjs && python scripts/make_figures.py"
+  }
+}

@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>worklet-denoise basic example</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 520px; margin: 2rem auto; padding: 0 1rem; }
+  label { display: block; margin: .6rem 0; }
+  button { font: inherit; padding: .4rem .9rem; }
+  #stats { font-variant-numeric: tabular-nums; color: #555; }
+</style>
+<h1>worklet-denoise</h1>
+<p>Pick an audio file, press Play, and move the sliders. Hold the button to hear the original (same delay).</p>
+<input id="file" type="file" accept="audio/*" />
+<audio id="audio" controls style="width:100%;margin:.6rem 0"></audio>
+<label>Strength <input id="strength" type="range" min="0" max="100" value="60" /> <span id="sv">60</span></label>
+<label><input id="highpass" type="checkbox" checked /> Rumble filter (80 Hz)</label>
+<label>Hum
+  <select id="hum"><option value="off">off</option><option>50</option><option>60</option></select>
+</label>
+<label><input id="voice" type="checkbox" /> Presence +4 dB</label>
+<label><input id="level" type="checkbox" /> Compressor</label>
+<button id="ab">Hold: original</button>
+<p id="stats">reduction: - dB</p>
+
+<script type="module">
+  // Serve the repository root over http (e.g. `npx serve .` or `python -m http.server`) and open /examples/basic.html.
+  import { registerDenoise, createDenoiseChain } from '../src/index.js';
+
+  const $ = (id) => document.getElementById(id);
+  const ctx = new AudioContext();
+  await registerDenoise(ctx);
+
+  const source = ctx.createMediaElementSource($('audio'));
+  const chain = createDenoiseChain(ctx, {
+    onStats: (s) => ($('stats').textContent = `reduction: ${s.inputDb > -150 ? (-s.reductionDb).toFixed(1) : '-'} dB`),
+  });
+  source.connect(chain.input);
+  chain.output.connect(ctx.destination);
+
+  $('file').onchange = (e) => {
+    const f = e.target.files[0];
+    if (f) $('audio').src = URL.createObjectURL(f);
+  };
+  $('audio').onplay = () => ctx.resume();
+
+  $('strength').oninput = (e) => {
+    $('sv').textContent = e.target.value;
+    chain.update({ strength: Number(e.target.value) });
+  };
+  $('highpass').onchange = (e) => chain.update({ highpass: e.target.checked });
+  $('hum').onchange = (e) => chain.update({ hum: e.target.value });
+  $('voice').onchange = (e) => chain.update({ voice: e.target.checked });
+  $('level').onchange = (e) => chain.update({ level: e.target.checked });
+  const hold = (on) => chain.setBypass(on);
+  $('ab').onpointerdown = () => hold(true);
+  $('ab').onpointerup = $('ab').onpointerleave = () => hold(false);
+</script>

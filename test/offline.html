@@ -1,0 +1,81 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>offline chain test</title>
+<pre id="out">running</pre>
+<script type="module">
+  // Renders the real chain (src/index.js + worklet) in an OfflineAudioContext. No sound is played.
+  // Serve the repository root over http and open /test/offline.html (file:// cannot load the worklet).
+  import { registerDenoise, createDenoiseChain, DEFAULT_OPTIONS } from '../src/index.js';
+
+  const SR = 48000;
+  let seed = 7;
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+  const db = (x) => 20 * Math.log10(x + 1e-12);
+
+  async function render(signal, options, bypass = false) {
+    const ctx = new OfflineAudioContext(2, signal.length, SR);
+    await registerDenoise(ctx);
+    const buf = ctx.createBuffer(2, signal.length, SR);
+    buf.copyToChannel(signal, 0);
+    buf.copyToChannel(signal, 1);
+    const src = new AudioBufferSourceNode(ctx, { buffer: buf });
+    const chain = createDenoiseChain(ctx, options);
+    src.connect(chain.input);
+    chain.output.connect(ctx.destination);
+    if (bypass) { chain.wet.gain.value = 0; chain.dry.gain.value = 1; }
+    src.start();
+    const out = await ctx.startRendering();
+    return out.getChannelData(0);
+  }
+  function lagOf(x, y) {
+    let best = -Infinity, lag = 0;
+    for (let l = 0; l < 3000; l++) {
+      let s = 0;
+      for (let i = 0; i < 20000; i++) s += x[10000 + i] * y[10000 + i + l];
+      if (s > best) { best = s; lag = l; }
+    }
+    return lag;
+  }
+
+  const res = {};
+  try {
+    const flat = { strength: 0, highpass: false, hum: 'off', voice: false, level: false };
+    const noise = new Float32Array(SR * 2).map(() => gauss() * 0.1);
+    res.wetLag = lagOf(noise, await render(noise, flat));
+    res.dryLag = lagOf(noise, await render(noise, flat, true));
+
+    // voice-like bursts + white noise (10 dB SNR) + 50 Hz hum
+    const n = SR * 8;
+    const x = new Float32Array(n), clean = new Float32Array(n), on = new Uint8Array(n);
+    let ph = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR, cyc = t % 0.8;
+      if (cyc < 0.5) {
+        on[i] = 1;
+        ph += (2 * Math.PI * (200 + 30 * Math.sin(2 * Math.PI * t))) / SR;
+        let s = 0;
+        for (let h = 1; h <= 15; h++) s += Math.sin(h * ph) / h;
+        clean[i] = 0.1 * Math.sin((Math.PI * cyc) / 0.5) * s;
+      }
+    }
+    const vr = (() => { let s = 0, c = 0; for (let i = 0; i < n; i++) if (on[i]) { s += clean[i] ** 2; c++; } return Math.sqrt(s / c); })();
+    const nr = vr / Math.pow(10, 10 / 20);
+    for (let i = 0; i < n; i++) x[i] = clean[i] + gauss() * nr + 0.05 * Math.sin((2 * Math.PI * 50 * i) / SR);
+
+    const y = await render(x, { ...DEFAULT_OPTIONS, hum: 50 });
+    const L = res.wetLag;
+    let pin = 0, pout = 0, c = 0;
+    for (let i = 3 * SR; i < n - L; i++) {
+      const cyc = (i / SR) % 0.8;
+      if (cyc > 0.55 && cyc < 0.75) { pin += x[i] ** 2; pout += y[i + L] ** 2; c++; }
+    }
+    res.pauseCutDb = +db(Math.sqrt(pout / c) / Math.sqrt(pin / c)).toFixed(1);
+    const tone = (a, off) => { let s = 0, co = 0; for (let i = 4 * SR; i < n - L; i++) { s += a[i + off] * Math.sin((2 * Math.PI * 50 * i) / SR); co += a[i + off] * Math.cos((2 * Math.PI * 50 * i) / SR); } return Math.hypot(s, co); };
+    res.humCutDb = +db(tone(y, L) / tone(x, 0)).toFixed(1);
+    res.ok = res.wetLag === res.dryLag && res.pauseCutDb < -12 && res.humCutDb < -20;
+  } catch (e) {
+    res.error = String(e && e.stack || e);
+  }
+  document.getElementById('out').textContent = 'RESULT ' + JSON.stringify(res);
+</script>

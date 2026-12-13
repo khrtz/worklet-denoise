@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <div class="title">
+        <h1>ノイズ除去</h1>
+        <div id="host" class="host"></div>
+      </div>
+      <button id="power" class="power" aria-pressed="false">OFF</button>
+    </header>
+
+    <section class="meter">
+      <div class="row">
+        <span class="label">削減</span>
+        <span id="cut" class="num">— dB</span>
+      </div>
+      <div class="bar"><div id="cutbar"></div></div>
+    </section>
+
+    <section>
+      <div class="row">
+        <label class="label" for="strength">強さ</label>
+        <span id="strengthVal" class="num">60</span>
+      </div>
+      <input id="strength" type="range" min="0" max="100" step="1" value="60" />
+    </section>
+
+    <section class="opts">
+      <label class="opt"><input id="highpass" type="checkbox" /><span>こもり除去</span><em>〜80Hz</em></label>
+      <div class="opt seg">
+        <span>ハム除去</span>
+        <div class="segs" role="radiogroup">
+          <button data-hum="off">切</button><button data-hum="50">50Hz</button><button data-hum="60">60Hz</button>
+        </div>
+      </div>
+      <label class="opt"><input id="voice" type="checkbox" /><span>声を前に</span><em>3kHz +4dB</em></label>
+      <label class="opt"><input id="level" type="checkbox" /><span>音量をそろえる</span><em>COMP</em></label>
+    </section>
+
+    <button id="ab" class="ab" disabled>押している間 元の音</button>
+    <div id="err" class="err" hidden></div>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
